@@ -28,7 +28,7 @@ const weekday = (date, i) => i === 0 ? "اليوم" : new Intl.DateTimeFormat("a
 const direction = (deg) => ["شمال","شمال شرقي","شرق","جنوب شرقي","جنوب","جنوب غربي","غرب","شمال غربي"][Math.round(deg/45)%8];
 const setText = (id,value) => { $(id).textContent = value; };
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(showToast.t);showToast.t=setTimeout(()=>el.classList.remove("show"),2800);}
-function setBusy(busy){$("searchHint").textContent=busy?"بنحدّث حالة الطقس...":"جرّب البحث عن القاهرة أو الإسكندرية أو أي مدينة حول العالم";}
+function setBusy(busy){if(busy)$("searchHint").textContent="بنحدّث حالة الطقس...";}
 async function loadWeather(lat,lon,city,country){
   setBusy(true);
   try{
@@ -90,18 +90,10 @@ async function startWithAutomaticLocation(){
   setText("localDate","اسمح للمتصفح بالوصول للموقع لعرض طقس منطقتك");
   if(!navigator.geolocation){fallbackLocation("المتصفح لا يدعم تحديد الموقع تلقائيًا.");return;}
   navigator.geolocation.getCurrentPosition(async position=>{
-    try{
-      const {latitude,longitude}=position.coords;
-      let city="موقعك الحالي",country="";
-      try{
-        const reverse=new URL("https://geocoding-api.open-meteo.com/v1/reverse");
-        reverse.search=new URLSearchParams({latitude,longitude,language:"ar",format:"json"}).toString();
-        const response=await fetch(reverse);const result=await response.json();const place=result.results?.[0];
-        if(place){city=place.name||city;country=place.country||"";}
-      }catch(_){}
-      setText("searchHint","تم تحديد موقعك تلقائيًا ✓");
-      await loadWeather(latitude,longitude,city,country);
-    }catch(_){fallbackLocation("تعذر تحديد اسم منطقتك.");}
+    const {latitude,longitude}=position.coords;
+    setText("searchHint","تم تحديد إحداثيات موقعك تلقائيًا ✓");
+    await loadWeather(latitude,longitude,"موقعك الحالي","");
+    setText("searchHint","تم تحديد موقعك تلقائيًا ✓ يمكنك البحث عن اسم مدينة أخرى.");
   },error=>{
     const message=error.code===1?"إذن الموقع مرفوض. فعّل صلاحية الموقع من إعدادات المتصفح.":"لم نتمكن من تحديد موقعك الآن.";
     fallbackLocation(message);
