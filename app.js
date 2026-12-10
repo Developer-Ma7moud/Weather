@@ -55,7 +55,7 @@ function render(data){
   setText("updatedAt","آخر تحديث "+timeOnly(c.time));
   setText("humidity",c.relative_humidity_2m);$("humidityBar").style.width=c.relative_humidity_2m+"%";
   setText("wind",Math.round(c.wind_speed_10m));setText("windDirection","اتجاه الرياح: "+direction(c.wind_direction_10m));
-  setText("rain",Math.round(c.precipitation*10));$("rainBar").style.width=Math.min(100,c.precipitation*10)+"%";
+  const currentHourIndex=h.time.findIndex(t=>t.slice(0,13)===c.time.slice(0,13));const rainChance=currentHourIndex>=0?(h.precipitation_probability[currentHourIndex]??0):0;setText("rain",rainChance);$("rainBar").style.width=rainChance+"%";
   const uv=d.uv_index_max[0]??0;setText("uv",uv.toFixed(1));setText("uvNote",uv<3?"منخفض — حماية بسيطة تكفي":uv<6?"متوسط — يُفضّل استخدام واقٍ":"مرتفع — تجنّب شمس الظهيرة");$("uvBar").style.width=Math.min(100,uv/11*100)+"%";
   setText("pressure",Math.round(c.pressure_msl));setText("visibility","--");setText("visibilityNote","غير متاحة من المصدر الحالي");
   renderHourly(h);renderWeekly(d);
@@ -85,6 +85,32 @@ const canvas=$("weatherCanvas"),ctx=canvas.getContext("2d");let particles=[];
 function resizeCanvas(){const dpr=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*dpr;canvas.height=innerHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);particles=Array.from({length:65},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.5+.3,a:Math.random()*.5+.12,s:Math.random()*.22+.06}));}
 function animate(){ctx.clearRect(0,0,innerWidth,innerHeight);for(const p of particles){p.y-=p.s;if(p.y<0){p.y=innerHeight;p.x=Math.random()*innerWidth;}ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(177,225,245,'+p.a+')';ctx.fill();}requestAnimationFrame(animate);}
 window.addEventListener("resize",resizeCanvas);resizeCanvas();animate();
-const saved=localStorage.getItem("weather-place");
-if(saved){try{const p=JSON.parse(saved);loadWeather(p.lat,p.lon,p.city,p.country);}catch{loadWeather(state.lat,state.lon,state.city,state.country);}}
-else{loadWeather(state.lat,state.lon,state.city,state.country);}
+async function startWithAutomaticLocation(){
+  setText("cityName","بنحدد موقعك تلقائيًا...");
+  setText("localDate","اسمح للمتصفح بالوصول للموقع لعرض طقس منطقتك");
+  if(!navigator.geolocation){fallbackLocation("المتصفح لا يدعم تحديد الموقع تلقائيًا.");return;}
+  navigator.geolocation.getCurrentPosition(async position=>{
+    try{
+      const {latitude,longitude}=position.coords;
+      let city="موقعك الحالي",country="";
+      try{
+        const reverse=new URL("https://geocoding-api.open-meteo.com/v1/reverse");
+        reverse.search=new URLSearchParams({latitude,longitude,language:"ar",format:"json"}).toString();
+        const response=await fetch(reverse);const result=await response.json();const place=result.results?.[0];
+        if(place){city=place.name||city;country=place.country||"";}
+      }catch(_){}
+      setText("searchHint","تم تحديد موقعك تلقائيًا ✓");
+      await loadWeather(latitude,longitude,city,country);
+    }catch(_){fallbackLocation("تعذر تحديد اسم منطقتك.");}
+  },error=>{
+    const message=error.code===1?"إذن الموقع مرفوض. فعّل صلاحية الموقع من إعدادات المتصفح.":"لم نتمكن من تحديد موقعك الآن.";
+    fallbackLocation(message);
+  },{enableHighAccuracy:true,timeout:12000,maximumAge:300000});
+}
+function fallbackLocation(message){
+  const saved=localStorage.getItem("weather-place");
+  if(saved){try{const p=JSON.parse(saved);loadWeather(p.lat,p.lon,p.city,p.country);}catch{loadWeather(state.lat,state.lon,state.city,state.country);}}
+  else loadWeather(state.lat,state.lon,state.city,state.country);
+  setText("searchHint",message+" يعرض الموقع القاهرة مؤقتًا؛ يمكنك البحث عن مدينتك.");
+}
+startWithAutomaticLocation();
